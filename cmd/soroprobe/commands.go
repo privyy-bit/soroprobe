@@ -603,7 +603,7 @@ instead of hiding in the log. --json and --quiet suppress them.`,
 			if adminFn != "" && adminKey != "" {
 				return fmt.Errorf("give --admin-fn or --admin-key, not both")
 			}
-			if function == "" && (len(callArgs) > 0 || expect != "" || cmd.Flags().Changed("headroom")) {
+			if (len(callArgs) > 0 || expect != "" || cmd.Flags().Changed("headroom")) && function == "" {
 				return fmt.Errorf("--arg, --expect and --headroom need --fn")
 			}
 			if fromSoroForge != "" && (function != "" || len(callArgs) > 0 || expect != "" || standard != "" ||
