@@ -85,8 +85,7 @@ func ExampleBuildInvocationTx() {
 	}
 
 	var tx xdr.TransactionEnvelope
-	if err := xdr.SafeUnmarshalBase64(envelope, &tx);
-	err != nil {
+	if err := xdr.SafeUnmarshalBase64(envelope, &tx); err != nil {
 		fmt.Println("error:", err)
 		return
 	}
