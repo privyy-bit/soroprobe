@@ -232,7 +232,7 @@ building one. It must hold a single InvokeHostFunction operation.
 				} else {
 					if err := renderDiff(cmd.OutOrStdout(), diff); err != nil {
 						return err
-					}
+			}
 				}
 				if result.Comparison != nil && result.Comparison.Exceeded {
 					return &checkFailedError{msg: fmt.Sprintf(
