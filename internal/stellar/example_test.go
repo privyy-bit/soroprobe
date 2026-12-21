@@ -64,3 +64,40 @@ func ExampleBuildExtendFootprintTx() {
 	// read-only entries: 1
 	// read-write entries: 0
 }
+
+// ExampleBuildInvocationTx builds an unsigned envelope for a contract function
+// invocation, then decodes it to verify its operation and arguments.
+func ExampleBuildInvocationTx() {
+	contract, err := stellar.ParseContractID("CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC")
+	if err != nil {
+		fmt.Println("error:", err)
+		return
+	}
+
+	envelope, err := stellar.BuildInvocationTx(stellar.InvocationParams{
+		SourceAccount: "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+		Contract:      contract,
+		Function:      "decimals",
+	})
+	if err != nil {
+		fmt.Println("error:", err)
+		return
+	}
+
+	var tx xdr.TransactionEnvelope
+	if err := xdr.SafeUnmarshalBase64(envelope, &tx);
+	err != nil {
+		fmt.Println("error:", err)
+		return
+	}
+
+	op := tx.Operations()[0].Body
+	ihf := op.InvokeHostFunctionOp
+	fmt.Println(op.Type)
+	fmt.Println(ihf.HostFunction.Type)
+	fmt.Println(string(ihf.HostFunction.InvokeContract.FunctionName))
+	// Output:
+	// OperationTypeInvokeHostFunction
+	// HostFunctionTypeHostFunctionTypeInvokeContract
+	// decimals
+}

@@ -9,10 +9,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/soroworks/soroprobe/internal/config"
+	"github.com/soroworks/soroprobe/internal/health"
 	"github.com/soroworks/soroprobe/internal/probe"
-	"github.com/soroworks/soroprobe/internal/stellar"
 	"github.com/soroworks/soroprobe/internal/stellar/stellartest"
+	"github.com/soroworks/soroprobe/internal/stellar"
 )
+
 
 func TestSimulateCompareJSON(t *testing.T) {
 	out, err := runWithFake(t, stellartest.NewFake(t), "--json", "simulate", "--compare", stellartest.WasmContract,
@@ -100,4 +103,18 @@ func TestSweepCommandWithArgsFile(t *testing.T) {
 
 	_, err = runWithFake(t, stellartest.NewFake(t), "sweep", stellartest.SACContract, "decimals")
 	require.ErrorContains(t, err, "--args-file")
+}
+func TestSimulateCompareWritesReport(t *testing.T) {
+	fake := stellartest.NewFake(t)
+	reportPath := filepath.Join(t.TempDir(), "report.json")
+
+	_, err := runWithFake(t, fake, "simulate", stellartest.WasmContract, "decimals", "--compare", stellartest.WasmContract, "--report", reportPath)
+	require.NoError(t, err)
+
+	data, err := os.ReadFile(reportPath)
+	require.NoError(t, err)
+
+	var diff probe.SimulationDiff
+	require.NoError(t, json.Unmarshal(data, &diff))
+	assert.Equal(t, stellartest.WasmContract, diff.B)
 }
