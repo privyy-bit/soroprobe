@@ -117,6 +117,9 @@ building one. It must hold a single InvokeHostFunction operation.
 
 ` + argHelp,
 		Args: func(cmd *cobra.Command, args []string) error {
+			if envelope == "" && envelopeFile == "" && len(args) == 0 && file == "" {
+				return fmt.Errorf("accepts 2 arg(s), received 0; or give --envelope, --envelope-file, or --file")
+			}
 			if envelope != "" || envelopeFile != "" {
 				if envelope != "" && envelopeFile != "" {
 					return fmt.Errorf("give --envelope or --envelope-file, not both")
@@ -150,6 +153,16 @@ building one. It must hold a single InvokeHostFunction operation.
 			return cobra.MinimumNArgs(2)(cmd, args)
 		},
 		RunE: func(cmd *cobra.Command, args []string) (err error) {
+			hasArg := cmd.Flags().Changed("arg")
+			hasExpect := cmd.Flags().Changed("expect")
+			hasHeadroom := cmd.Flags().Changed("headroom")
+			hasFn := len(args) >= 2
+			if (hasArg || hasExpect || hasHeadroom) && !hasFn {
+				return fmt.Errorf("--arg, --expect and --headroom require a contract function")
+			}
+			if (envelope != "" || envelopeFile != "" || file != "") && (hasArg || hasExpect || hasHeadroom) {
+				return fmt.Errorf("--arg, --expect and --headroom cannot be used with --envelope, --envelope-file or --file")
+			}
 			report, err := openReport(reportPath)
 			if err != nil {
 				return err
@@ -212,20 +225,46 @@ building one. It must hold a single InvokeHostFunction operation.
 					ContractID: compareWith,
 					Function:   args[1],
 					Args:       args[2:],
+					Baseline:           baseline,
+					MaxIncreasePercent: threshold,
+					Repeat:             repeat,
+					MaxSpreadPercent:   spread,
+					Source:             source,
+					HeadroomPercent:    headroom,
+					Decimals:           decimalsPtr,
+					Trace:              trace,
 				})
 				if err != nil {
+					return err
+				}
+				if err := report.write(result); err != nil {
 					return err
 				}
 				diff, err := probe.CompareSimulations(args[0], result, compareWith, other)
 				if err != nil {
 					return err
 				}
-				if opts.jsonOut {
-					return writeJSON(cmd.OutOrStdout(), diff)
-				}
-				return renderDiff(cmd.OutOrStdout(), diff)
-			}
 
+				if opts.jsonOut {
+					if err := writeJSON(cmd.OutOrStdout(), diff); err != nil {
+						return err
+					}
+				} else {
+					if err := renderDiff(cmd.OutOrStdout(), diff); err != nil {
+						return err
+					}
+				}
+				if result.Comparison != nil && result.Comparison.Exceeded {
+					return &checkFailedError{msg: fmt.Sprintf(
+						"the cost grew by more than %s", formatPercent(*result.Comparison.MaxIncreasePercent))}
+				}
+				if result.Spread != nil && result.Spread.Noisy {
+					return &checkFailedError{msg: fmt.Sprintf(
+						"the cost varied by more than %s across %d runs",
+						formatPercent(*result.Spread.MaxSpreadPercent), result.Spread.Runs)}
+				}
+				return nil
+			}
 			if err := report.write(result); err != nil {
 				return err
 			}
@@ -584,8 +623,8 @@ instead of hiding in the log. --json and --quiet suppress them.`,
 			if adminFn != "" && adminKey != "" {
 				return fmt.Errorf("give --admin-fn or --admin-key, not both")
 			}
-			if file != "" && (adminFn != "" || adminKey != "" || upgradeability || rentPayer != "") {
-				return fmt.Errorf("--admin-fn, --admin-key, --upgradeability and --rent-payer apply to a single contract, not --file")
+			if (len(callArgs) > 0 || expect != "" || cmd.Flags().Changed("headroom") || cmd.Flags().Changed("arg")) && function == "" {
+				return fmt.Errorf("--arg, --expect and --headroom need --fn")
 			}
 			if fromSoroForge != "" && (function != "" || len(callArgs) > 0 || expect != "" || standard != "" ||
 				keyFile != "" || len(dataKeys) > 0 || cmd.Flags().Changed("durability") ||

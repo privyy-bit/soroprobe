@@ -14,6 +14,22 @@ import (
 	"github.com/soroworks/soroprobe/internal/stellar/stellartest"
 )
 
+
+func TestSimulateCompareWritesReport(t *testing.T) {
+	fake := stellartest.NewFake(t)
+	reportPath := filepath.Join(t.TempDir(), "report.json")
+
+	_, err := runWithFake(t, fake, "simulate", stellartest.WasmContract, "decimals", "--compare", stellartest.WasmContract, "--report", reportPath)
+	require.NoError(t, err)
+
+	data, _ := os.ReadFile(reportPath) //nolint:gosec
+
+	var res probe.SimulateResult
+	require.NoError(t, json.Unmarshal(data, &res))
+	assert.Equal(t, stellartest.WasmContract, res.ContractID)
+	assert.NotNil(t, res.Comparison)
+}
+
 func TestSimulateCompareJSON(t *testing.T) {
 	out, err := runWithFake(t, stellartest.NewFake(t), "--json", "simulate", "--compare", stellartest.WasmContract,
 		stellartest.SACContract, "decimals")

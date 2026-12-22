@@ -16,6 +16,7 @@ import (
 	"github.com/soroworks/soroprobe/internal/stellar/stellartest"
 )
 
+
 const (
 	testnetPassphrase = "Test SDF Network ; September 2015"
 	mainnetPassphrase = "Public Global Stellar Network ; September 2015"
@@ -366,4 +367,19 @@ func TestCompareRejectsAMissingProfile(t *testing.T) {
 		"--config", cfgPath, "--testnet", "testnet", "--mainnet", "futurenet")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `unknown profile "futurenet"`)
+}
+func TestSimulateCompareHonorsBaselineExceeded(t *testing.T) {
+	server := simulateStub(t)
+	path := writeBaseline(t, map[string]any{
+		"contract_id": stellartest.SACContract,
+		"function":    "decimals",
+		"cost": map[string]any{
+			"instructions": 10,
+		},
+	})
+
+	// Use compareWith alongside --baseline and a tight --max-increase so that Exceeded is true
+	_, err := runSimulate(t, server, "--compare", stellartest.SACContract, "--baseline", path, "--max-increase", "0%")
+	require.Error(t, err)
+	assertExitCodeOne(t, err)
 }

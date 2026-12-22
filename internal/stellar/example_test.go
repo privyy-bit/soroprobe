@@ -77,13 +77,11 @@ func ExampleBuildExtendFootprintTx() {
 	// read-only entries: 1
 	// read-write entries: 0
 }
-
 // ExampleDataKey builds the ledger key for a contract data entry.
 func ExampleDataKey() {
 	contract, err := stellar.ParseContractID("CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC")
 	if err != nil {
-		fmt.Println("error:", err)
-		return
+		log.Fatal(err)
 	}
 	val := xdr.ScVal{Type: xdr.ScValTypeScvVoid}
 	key := stellar.DataKey(contract, val, xdr.ContractDataDurabilityPersistent)
