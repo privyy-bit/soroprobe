@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -115,9 +117,6 @@ building one. It must hold a single InvokeHostFunction operation.
 
 ` + argHelp,
 		Args: func(cmd *cobra.Command, args []string) error {
-			if envelope == "" && envelopeFile == "" && len(args) == 0 && file == "" {
-				return fmt.Errorf("accepts 2 arg(s), received 0; or give --envelope, --envelope-file, or --file")
-			}
 			if envelope != "" || envelopeFile != "" {
 				if envelope != "" && envelopeFile != "" {
 					return fmt.Errorf("give --envelope or --envelope-file, not both")
@@ -151,16 +150,6 @@ building one. It must hold a single InvokeHostFunction operation.
 			return cobra.MinimumNArgs(2)(cmd, args)
 		},
 		RunE: func(cmd *cobra.Command, args []string) (err error) {
-			hasArg := cmd.Flags().Changed("arg")
-			hasExpect := cmd.Flags().Changed("expect")
-			hasHeadroom := cmd.Flags().Changed("headroom")
-			hasFn := len(args) >= 2
-			if (hasArg || hasExpect || hasHeadroom) && !hasFn {
-				return fmt.Errorf("--arg, --expect and --headroom require a contract function")
-			}
-			if (envelope != "" || envelopeFile != "" || file != "") && (hasArg || hasExpect || hasHeadroom) {
-				return fmt.Errorf("--arg, --expect and --headroom cannot be used with --envelope, --envelope-file or --file")
-			}
 			report, err := openReport(reportPath)
 			if err != nil {
 				return err
@@ -223,14 +212,6 @@ building one. It must hold a single InvokeHostFunction operation.
 					ContractID: compareWith,
 					Function:   args[1],
 					Args:       args[2:],
-					Baseline:           baseline,
-					MaxIncreasePercent: threshold,
-					Repeat:             repeat,
-					MaxSpreadPercent:   spread,
-					Source:             source,
-					HeadroomPercent:    headroom,
-					Decimals:           decimalsPtr,
-					Trace:              trace,
 				})
 				if err != nil {
 					return err
@@ -239,30 +220,12 @@ building one. It must hold a single InvokeHostFunction operation.
 				if err != nil {
 					return err
 				}
-				if err := report.write(result); err != nil {
-					return err
-				}
-
 				if opts.jsonOut {
-					if err := writeJSON(cmd.OutOrStdout(), diff); err != nil {
-						return err
-					}
-				} else {
-					if err := renderDiff(cmd.OutOrStdout(), diff); err != nil {
-						return err
-					}
+					return writeJSON(cmd.OutOrStdout(), diff)
 				}
-				if result.Comparison != nil && result.Comparison.Exceeded {
-					return &checkFailedError{msg: fmt.Sprintf(
-						"the cost grew by more than %s", formatPercent(*result.Comparison.MaxIncreasePercent))}
-				}
-				if result.Spread != nil && result.Spread.Noisy {
-					return &checkFailedError{msg: fmt.Sprintf(
-						"the cost varied by more than %s across %d runs",
-						formatPercent(*result.Spread.MaxSpreadPercent), result.Spread.Runs)}
-				}
-				return nil
+				return renderDiff(cmd.OutOrStdout(), diff)
 			}
+
 			if err := report.write(result); err != nil {
 				return err
 			}
@@ -621,8 +584,8 @@ instead of hiding in the log. --json and --quiet suppress them.`,
 			if adminFn != "" && adminKey != "" {
 				return fmt.Errorf("give --admin-fn or --admin-key, not both")
 			}
-			if (len(callArgs) > 0 || expect != "" || cmd.Flags().Changed("headroom") || cmd.Flags().Changed("arg")) && function == "" {
-				return fmt.Errorf("--arg, --expect and --headroom need --fn")
+			if file != "" && (adminFn != "" || adminKey != "" || upgradeability || rentPayer != "") {
+				return fmt.Errorf("--admin-fn, --admin-key, --upgradeability and --rent-payer apply to a single contract, not --file")
 			}
 			if fromSoroForge != "" && (function != "" || len(callArgs) > 0 || expect != "" || standard != "" ||
 				keyFile != "" || len(dataKeys) > 0 || cmd.Flags().Changed("durability") ||
@@ -1008,6 +971,7 @@ token shorter than 16 characters is rejected at startup.`,
 			defer cleanup()
 
 			log := opts.cfg.Logger(os.Stderr)
+			warnIfPlaintext(log, opts.cfg.HTTPAddr, opts.cfg.HTTPTLSCert != "", opts.cfg.APIToken != "")
 			server := api.New(api.Options{
 				Prober:             p,
 				Addr:               opts.cfg.HTTPAddr,
@@ -1033,6 +997,43 @@ token shorter than 16 characters is rejected at startup.`,
 	cmd.Flags().StringVar(&apiToken, "api-token", "",
 		fmt.Sprintf("require this bearer token on /v1 routes, overriding %s", config.EnvAPIToken))
 	return cmd
+}
+
+// isLoopbackAddr reports whether a listen address only accepts connections
+// from the local machine. An empty or unspecified host (":8080",
+// "0.0.0.0:8080", "[::]:8080") listens on every interface, and a hostname
+// other than "localhost" is treated as reachable: resolving it here could
+// disagree with what the listener binds, and a false "loopback" would hide
+// the warning that matters.
+func isLoopbackAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && ip.IsLoopback()
+}
+
+// warnIfPlaintext logs a warning when serve would accept plain HTTP from
+// beyond the local machine. Without TLS, every request and response crosses
+// the network unencrypted, and with API_TOKEN set the bearer token does too,
+// so anyone on the path can read it and replay it. This is a warning rather
+// than a refusal: a TLS-terminating proxy or a private network in front of
+// SoroProbe (the Docker image binds :8080 for exactly that) is a legitimate
+// setup the process cannot see.
+func warnIfPlaintext(log *slog.Logger, addr string, tlsConfigured, tokenConfigured bool) {
+	if tlsConfigured || isLoopbackAddr(addr) {
+		return
+	}
+	msg := "serving plaintext HTTP on a non-loopback address; requests and responses are unencrypted on the network"
+	if tokenConfigured {
+		msg = "serving plaintext HTTP on a non-loopback address; the API_TOKEN bearer token is sent in the clear and can be captured and replayed"
+	}
+	log.Warn(msg, "addr", addr,
+		"fix", "set --tls-cert and --tls-key (HTTP_TLS_CERT, HTTP_TLS_KEY), terminate TLS in a proxy in front, or bind 127.0.0.1")
 }
 
 func newVersionCmd() *cobra.Command {
