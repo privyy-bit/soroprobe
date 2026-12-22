@@ -81,7 +81,8 @@ func ExampleBuildExtendFootprintTx() {
 func ExampleDataKey() {
 	contract, err := stellar.ParseContractID("CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC")
 	if err != nil {
-		log.Fatal(err)
+		fmt.Println("error:", err)
+		return
 	}
 	val := xdr.ScVal{Type: xdr.ScValTypeScvVoid}
 	key := stellar.DataKey(contract, val, xdr.ContractDataDurabilityPersistent)
