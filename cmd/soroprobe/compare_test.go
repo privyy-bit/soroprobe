@@ -379,7 +379,7 @@ func TestSimulateCompareHonorsBaselineExceeded(t *testing.T) {
 	})
 
 	// Use compareWith alongside --baseline and a tight --max-increase so that Exceeded is true
-	_, err := runSimulate(t, server, "--compare", stellartest.SACContract, "--baseline", path, "--max-increase", "0%")
+	_, err := runSimulate(t, server, "decimals", "--compare", stellartest.SACContract, "--baseline", path, "--max-increase", "0%")
 	require.Error(t, err)
 	assertExitCodeOne(t, err)
 }
