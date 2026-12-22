@@ -14,7 +14,6 @@ import (
 	"github.com/soroworks/soroprobe/internal/stellar/stellartest"
 )
 
-
 func TestSimulateCompareWritesReport(t *testing.T) {
 	fake := stellartest.NewFake(t)
 	reportPath := filepath.Join(t.TempDir(), "report.json")

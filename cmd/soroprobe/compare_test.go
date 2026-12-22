@@ -16,7 +16,6 @@ import (
 	"github.com/soroworks/soroprobe/internal/stellar/stellartest"
 )
 
-
 const (
 	testnetPassphrase = "Test SDF Network ; September 2015"
 	mainnetPassphrase = "Public Global Stellar Network ; September 2015"
