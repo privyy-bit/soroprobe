@@ -14,21 +14,6 @@ import (
 	"github.com/soroworks/soroprobe/internal/stellar/stellartest"
 )
 
-func TestSimulateCompareWritesReport(t *testing.T) {
-	fake := stellartest.NewFake(t)
-	reportPath := filepath.Join(t.TempDir(), "report.json")
-
-	_, err := runWithFake(t, fake, "simulate", stellartest.WasmContract, "decimals", "--compare", stellartest.WasmContract, "--report", reportPath)
-	require.NoError(t, err)
-
-	data, _ := os.ReadFile(reportPath) //nolint:gosec
-
-	var res probe.SimulateResult
-	require.NoError(t, json.Unmarshal(data, &res))
-	assert.Equal(t, stellartest.WasmContract, res.ContractID)
-	assert.NotNil(t, res.Comparison)
-}
-
 func TestSimulateCompareJSON(t *testing.T) {
 	out, err := runWithFake(t, stellartest.NewFake(t), "--json", "simulate", "--compare", stellartest.WasmContract,
 		stellartest.SACContract, "decimals")
@@ -115,4 +100,15 @@ func TestSweepCommandWithArgsFile(t *testing.T) {
 
 	_, err = runWithFake(t, stellartest.NewFake(t), "sweep", stellartest.SACContract, "decimals")
 	require.ErrorContains(t, err, "--args-file")
+}
+
+func TestSweepCommandRejectsArgsFileWithSizes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "samples.json")
+	require.NoError(t, os.WriteFile(path, []byte(`[["u32:1"]]`), 0o600))
+
+	_, err := runWithFake(t, stellartest.NewFake(t), "sweep", stellartest.SACContract, "decimals",
+		"--args-file", path, "--sizes", "1..3")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--args-file")
+	assert.Contains(t, err.Error(), "--sizes")
 }

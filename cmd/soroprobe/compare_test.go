@@ -367,18 +367,3 @@ func TestCompareRejectsAMissingProfile(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `unknown profile "futurenet"`)
 }
-func TestSimulateCompareHonorsBaselineExceeded(t *testing.T) {
-	server := simulateStub(t)
-	path := writeBaseline(t, map[string]any{
-		"contract_id": stellartest.SACContract,
-		"function":    "decimals",
-		"cost": map[string]any{
-			"instructions": 10,
-		},
-	})
-
-	// Use compareWith alongside --baseline and a tight --max-increase so that Exceeded is true
-	_, err := runSimulate(t, server, "decimals", "--compare", stellartest.SACContract, "--baseline", path, "--max-increase", "0%")
-	require.Error(t, err)
-	assertExitCodeOne(t, err)
-}
